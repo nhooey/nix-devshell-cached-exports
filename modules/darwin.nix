@@ -39,8 +39,9 @@ in
     enable = lib.mkEnableOption ''
       a weekly prune of the nix-devshell-cached-exports cache: in every
       project's cache folder, the entries (and their GC roots) other than the
-      newest and those written within `keepDays` days are deleted, so the
-      next garbage collection can free their devshells
+      newest and those written within `keepDays` days are deleted, and the
+      whole folder of a project root that no longer exists, so the next
+      garbage collection can free their devshells
     '';
 
     package = lib.mkOption {

@@ -210,6 +210,7 @@ nix-devshell-cached-exports -h | --help
 - `--print-key` prints the cache key; `--print-cache-path` prints the path of the cache entry.
   Neither captures anything.
 - `--prune` sweeps the cache folders of every project, not only the current one's (see [Pruning](#pruning)).
+  It deletes the whole folder of a project root that no longer exists.
   `--keep-days N` (default 7) sets how recent an entry must be to stay; `--dry-run` prints the paths it would delete and deletes nothing.
   It ends with a one-line summary.
 - `--forget ROOT` deletes the cache folder of one project root, such as a worktree being removed, with its entries and GC roots (see [A new worktree](#a-new-worktree)).
@@ -256,6 +257,7 @@ ${XDG_CACHE_HOME:-$HOME/.cache}/nix-devshell-cached-exports/<rootid>/
   <key>.warn      # a capture's warning, shown on the next load
   <hash>.v3.deps  # other files the .nix files with this hash depend on
   last-good       # symlink to the most recent good <key>.sh
+  root            # the project root's path, for --prune to tell when it's gone
   .lock           # flock target, held by a capture and by --prune
   .<name>.XXXXXX  # a temp file, left only by a call that was killed
 ```
@@ -264,6 +266,7 @@ An entry is the files named `<key>.*`.
 Its `.deps` record is named for the hash of the `.nix` files alone, which is the key itself unless the devshell depends on other files.
 
 - **`<rootid>`** comes from the project root's absolute path, so each git worktree has its own cache.
+  It's a hash, so the folder's `root` file records the path itself, written by a capture or by `--prune`, to a temp file renamed into place.
 - **`<key>`** is a hash of the files that define the devshell:
   - `flake.nix` and `flake.lock`, and the `flake.lock` of any path-input sub-flake;
   - every tracked `*.nix` file, plus untracked ones for `shell.nix` / `default.nix` projects, since `nix-shell` reads those and a flake can't;
@@ -315,6 +318,7 @@ On a miss, the first such entry that passes these checks is copied, with its roo
 A seeded entry is the new root's own from then on: the next load is a hit, and a change to the `.nix` files captures in full.
 
 Whatever removes a worktree can remove its cache folder too, with `nix-devshell-cached-exports --forget <root>`.
+Otherwise the next `--prune` removes it, once the root is gone.
 It takes the folder's lock without waiting and refuses while a capture holds it.
 A root already gone from disk is taken as written, so pass the real path, without symlinks.
 
@@ -326,12 +330,20 @@ A cache hit doesn't count as a write, so an old entry that is still in use, such
 That only reaches the project being captured.
 A project you stop visiting keeps every entry it ever had, and with it a GC root per version of its `.nix` files.
 `nix-devshell-cached-exports --prune` sweeps every project's folder instead.
-In each, it keeps:
+
+**A project root that no longer exists**, such as a removed worktree, loses its whole folder, with every entry and GC root, as `--forget ROOT` would delete it.
+The root is the one the folder's `root` file records.
+A folder made before there was such a file has its root read from its entries' headers, and gains the file if that root still exists.
+The root counts as gone only when it hashes to the folder's name, and the nearest of its parent directories that exists is one this user can search, so a root behind a directory it can't open is never taken for gone.
+A root that still exists keeps its folder, whatever else it names.
+A folder whose root it can't check this way, such as one with neither a `root` file nor an entry, is pruned by age alone, like any other, and counted in the summary.
+
+**In every other folder** it keeps:
 
 - the newest entry (by its `<key>.sh`), and the one `last-good` names;
 - every entry with a file written within `--keep-days N` days (default 7);
 - the newest `.deps` record, since one named for a hash that is not a key can't be matched to its entry by name;
-- `.lock` and `last-good`, always, and temp files younger than `N` days.
+- `.lock`, `last-good` and `root`, always, and temp files younger than `N` days.
 
 Everything else goes: `.sh`, `.failed`, `.warn`, `.deps` and the GC root (`<key>.profile` and its `-<n>-link`).
 It takes each folder's lock without waiting, so it never deletes from a folder a capture is writing to; it skips that folder and says so.
@@ -340,10 +352,8 @@ Either way it ends with one line:
 
 ```console
 $ nix-devshell-cached-exports --prune --dry-run | tail -n 1
-nix-devshell-cached-exports: would remove 673 entries and 517 GC roots (2220 files) in 181 of 575 project folders, keeping each one's newest entry and those from the last 7 days
+nix-devshell-cached-exports: would remove 673 entries and 517 GC roots (2220 files, 9.1MiB) in 181 of 575 project folders: every file of the 40 folders whose project root no longer exists (52 entries, 48 GC roots), and elsewhere all but each folder's newest entry and those from the last 7 days
 ```
-
-The folder of a deleted project keeps its newest entry; remove it with `--forget ROOT`.
 
 **On a schedule (nix-darwin).** The flake exports a module that runs it weekly from a launchd user agent:
 
