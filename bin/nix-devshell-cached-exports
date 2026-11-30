@@ -23,6 +23,9 @@ readonly FAILED_TAIL_LINES=50
 readonly PRUNE_DAYS=30
 # --prune keeps the entries written within this many days (--keep-days).
 readonly PRUNE_KEEP_DAYS=7
+# The file in each cache folder that records the project root the folder is
+# for, since the folder's name is a hash of it (see record_root).
+readonly ROOT_RECORD=root
 # The Nix store, where a cache entry's devshell lives.
 store_dir=${NIX_STORE_DIR:-/nix/store}
 store_dir=${store_dir%/}
@@ -66,7 +69,8 @@ from a cache keyed on the files that define the devshell:
   --print-cache-path  print the path of the cache entry for the current key
   --prune             in every project's cache folder, delete the entries (and
                       their GC roots) but the newest and those written within
-                      --keep-days N days (default: $PRUNE_KEEP_DAYS)
+                      --keep-days N days (default: $PRUNE_KEEP_DAYS); delete the
+                      whole folder of a project root that no longer exists
   --forget ROOT       delete the cache folder of one project root, such as a
                       worktree being removed, with its entries and GC roots
   --dry-run           with --prune or --forget, print what would go and
@@ -512,16 +516,154 @@ fi
 # ---------------------------------------------------------------------------
 # --prune: a capture prunes only its own project's folder (see the end of
 # this script), so the folders of projects nobody visits any more keep every
-# entry, and every GC root, they ever had. This sweeps all of them.
+# entry, and every GC root, they ever had. This sweeps all of them, and
+# deletes whole the folders of project roots that no longer exist, such as
+# removed worktrees, which age alone would leave their newest entry forever.
+
+# root_id PATH : sets `rid` to the name of the cache folder of the project
+# root PATH: the first 16 hex characters of the sha256 of the path.
+root_id() {
+  local sum
+  sum=$(printf '%s' "$1" | sha256sum) || die "sha256sum failed"
+  rid=${sum:0:16}
+}
+
+# header_root FILE : sets `candidate` to the root that the header line of
+# the cache entry FILE names, or to nothing. A root holding a newline is
+# written escaped there, so it reads back as another path, whose hash
+# doesn't match its folder.
+header_root() {
+  local header=''
+  local -r re="^# $PROG v[0-9]+ root=(/.*) key=[0-9a-f]{32}( store=[^ ]*)?\$"
+  candidate=
+  IFS= read -r header 2>/dev/null <"$1" || [[ -n $header ]] || return 0
+  [[ ! $header =~ $re ]] || candidate=${BASH_REMATCH[1]}
+}
+
+# root_gone PATH : whether the directory PATH no longer exists: it is not a
+# directory, and the nearest of its ancestors that exists is a directory this
+# user can search, so it is not merely hidden behind one it can't.
+root_gone() {
+  local p=$1
+  [[ ! -d $p ]] || return 1
+  p=${p%/*}
+  while [[ -n $p && ! -e $p ]]; do p=${p%/*}; done
+  p=${p:-/}
+  [[ -d $p && -x $p ]]
+}
+
+# folder_root DIR : sets `root_state` to `live`, `gone` or `unknown`, and
+# `folder_root` to the root of the cache folder DIR: from its root record, or
+# for a folder made before there was one, from the header of its entries
+# (last-good's first). Any of them that exists makes it live. Gone needs one
+# that hashes to the folder's name, as the folder's own root does, and is
+# gone; unknown is neither. Sets `root_recorded` when the record exists.
+folder_root() {
+  local dir=$1 c target f
+  local -a candidates=()
+  local -A seen=()
+  root_state=unknown folder_root='' root_recorded=0
+  if [[ -f $dir/$ROOT_RECORD && ! -L $dir/$ROOT_RECORD ]]; then
+    root_recorded=1
+    c=
+    IFS= read -r -d '' c 2>/dev/null <"$dir/$ROOT_RECORD" || true
+    if [[ $c == /* && -d $c ]]; then # the common case: no header to read
+      root_state=live folder_root=$c
+      return 0
+    fi
+    candidates+=("$c")
+  fi
+  target=$(readlink -- "$dir/last-good" 2>/dev/null) || target=
+  for f in ${target:+"$dir/${target##*/}"} "$dir"/*.sh; do
+    [[ -f $f ]] || continue
+    header_root "$f"
+    candidates+=("$candidate")
+  done
+  for c in ${candidates[@]+"${candidates[@]}"}; do
+    [[ $c == /* && -z ${seen[$c]+set} ]] || continue
+    seen[$c]=1
+    if [[ -d $c ]]; then
+      root_state=live folder_root=$c
+      return 0
+    fi
+  done
+  for c in "${!seen[@]}"; do
+    root_id "$c"
+    if [[ $rid == "${dir##*/}" ]] && root_gone "$c"; then
+      root_state=gone folder_root=$c
+      return 0
+    fi
+  done
+}
+
+# record_found_root DIR : writes the root record of the cache folder DIR,
+# made before there was one, from the live root its entries name, when that
+# root hashes to the folder's name.
+record_found_root() {
+  local dir=$1
+  root_id "$folder_root"
+  [[ $rid == "${dir##*/}" ]] || return 0
+  if printf '%s' "$folder_root" 2>/dev/null >"$dir/.$ROOT_RECORD.$$"; then
+    mv -f -- "$dir/.$ROOT_RECORD.$$" "$dir/$ROOT_RECORD" 2>/dev/null ||
+      rm -f -- "$dir/.$ROOT_RECORD.$$"
+  fi
+}
+
+# drop_folder DIR : deletes (or, with --dry-run, prints) every file of the
+# cache folder DIR, whose project root is gone, and the folder. Adds to the
+# counters prune_folder does, and to `gone_folders`, `gone_entries` and
+# `gone_roots`.
+drop_folder() {
+  local dir=$1 size name
+  local -A stems=()
+  local -a paths=()
+  local -i roots=0 entries
+  while IFS=' ' read -r -d '' size name; do
+    paths+=("$dir/$name")
+    pruned_bytes+=size
+    [[ $name != *.profile ]] || roots+=1
+    [[ $name == .* || $name == last-good || $name == "$ROOT_RECORD" || $name == *.deps ]] ||
+      stems[${name%%.*}]=1
+  done < <(find "$dir" -mindepth 1 -maxdepth 1 -printf '%s %f\0' 2>/dev/null)
+  entries=${#stems[@]}
+  pruned_entries+=entries
+  pruned_roots+=roots
+  pruned_files+=${#paths[@]}
+  pruned_folders+=1
+  gone_folders+=1
+  gone_entries+=entries
+  gone_roots+=roots
+  if ((dry_run)); then
+    ((${#paths[@]} == 0)) || printf '%s\n' "${paths[@]}"
+  else
+    rm -rf -- "$dir"
+  fi
+}
+
+# sweep_folder DIR : drops the cache folder DIR if its project root is gone,
+# else prunes it, first recording its root if it has no record yet.
+sweep_folder() {
+  local root_state folder_root root_recorded rid candidate
+  folder_root "$1"
+  case $root_state in
+  gone)
+    drop_folder "$1"
+    return 0
+    ;;
+  unknown) unknown_folders+=1 ;;
+  live) ((dry_run || root_recorded)) || record_found_root "$1" ;;
+  esac
+  prune_folder "$1"
+}
 
 # prune_folder DIR : deletes (or, with --dry-run, prints) the files of DIR's
 # entries other than the newest, the one last-good names, and those with a
 # file written within keep_days; also temp files a killed call left behind.
 # An entry is the files named <key>.*, as the capture's prune judges them; a
 # <hash>.v3.deps record whose hash is not a key is an entry of its own, and
-# the newest of those is kept too. Never `.lock` or `last-good`. Adds to the
-# counters `pruned_entries`, `pruned_roots`, `pruned_files`, `pruned_bytes`
-# and `pruned_folders`.
+# the newest of those is kept too. Never `.lock`, `last-good` or the root
+# record. Adds to the counters `pruned_entries`, `pruned_roots`,
+# `pruned_files`, `pruned_bytes` and `pruned_folders`.
 prune_folder() {
   local dir=$1 t size name stem target newest='' newest_t=-1 newest_deps='' deps_t=-1
   local -A stem_t=() is_entry=() keep=()
@@ -529,7 +671,7 @@ prune_folder() {
   local -i entries=0
   while IFS=' ' read -r -d '' t size name; do
     t=${t%.*}
-    [[ $name != .lock && $name != last-good ]] || continue
+    [[ $name != .lock && $name != last-good && $name != "$ROOT_RECORD" ]] || continue
     names+=("$t $size $name")
     [[ $name != .* ]] || continue
     stem=${name%%.*}
@@ -592,6 +734,7 @@ prune_folder() {
 prune_all() {
   local base=$cache_base/$PROG folder fd
   local -i pruned_entries=0 pruned_roots=0 pruned_files=0 pruned_bytes=0 pruned_folders=0 folders=0 busy=0
+  local -i gone_folders=0 gone_entries=0 gone_roots=0 unknown_folders=0
   local -i cutoff
   printf -v cutoff '%(%s)T' -1
   cutoff=$((cutoff - keep_days * 86400))
@@ -599,23 +742,26 @@ prune_all() {
     [[ ${folder##*/} =~ ^[0-9a-f]{16}$ && -d $folder && ! -L $folder ]] || continue
     folders+=1
     if ((dry_run)); then
-      prune_folder "$folder"
+      sweep_folder "$folder"
       continue
     fi
+    # Under the lock, a root's absence is checked where no capture of it can
+    # start writing into the folder.
     if ! exec {fd}>>"$folder/.lock" 2>/dev/null || ! flock -n "$fd"; then
       busy+=1
     else
-      prune_folder "$folder"
+      sweep_folder "$folder"
     fi
     [[ -z ${fd-} ]] || exec {fd}>&-
     fd=
   done
   # The size counts the cache's own files; the store paths a removed GC root
   # held are freed only by the next garbage collection.
-  printf '%s: %s %d entries and %d GC roots (%d files, %s) in %d of %d project folders, keeping each one'"'"'s newest entry and those from the last %d days%s\n' \
+  printf '%s: %s %d entries and %d GC roots (%d files, %s) in %d of %d project folders: every file of the %d folders whose project root no longer exists (%d entries, %d GC roots), and elsewhere all but each folder'"'"'s newest entry and those from the last %d days%s%s\n' \
     "$PROG" "$( ((dry_run)) && echo 'would remove' || echo removed)" \
     "$pruned_entries" "$pruned_roots" "$pruned_files" "$(numfmt --to=iec-i --suffix=B "$pruned_bytes")" \
-    "$pruned_folders" "$folders" "$keep_days" \
+    "$pruned_folders" "$folders" "$gone_folders" "$gone_entries" "$gone_roots" "$keep_days" \
+    "$( ((unknown_folders)) && echo "; $unknown_folders folders name no project root it can check, so only age prunes them")" \
     "$( ((busy)) && echo "; skipped $busy folders it could not lock")"
 }
 
@@ -633,9 +779,9 @@ fi
 # root_folder PATH : sets `folder` to the cache folder of the project root
 # PATH, an absolute path as the capture records it (symlinks resolved).
 root_folder() {
-  local sum
-  sum=$(printf '%s' "$1" | sha256sum) || die "sha256sum failed"
-  folder=$cache_base/$PROG/${sum:0:16}
+  local rid
+  root_id "$1"
+  folder=$cache_base/$PROG/$rid
 }
 
 # forget ROOT : deletes ROOT's cache folder, or with --dry-run prints its
@@ -950,6 +1096,21 @@ scan_deps() {
   return 0
 }
 
+# record_root : writes the root record of this root's cache folder, unless
+# it has one: the root's path, for --prune to tell when the root is gone,
+# which the folder's name, a hash of it, can't. Written whole to a temp file
+# and renamed into place, so no reader sees part of it. Best-effort: without
+# it, --prune reads the root from an entry's header.
+record_root() {
+  local record=$cache_dir/$ROOT_RECORD
+  [[ ! -e $record ]] || return 0
+  if printf '%s' "$root" 2>/dev/null >"$cache_dir/.$ROOT_RECORD.$$"; then
+    mv -f -- "$cache_dir/.$ROOT_RECORD.$$" "$record" 2>/dev/null ||
+      rm -f -- "$cache_dir/.$ROOT_RECORD.$$"
+  fi
+  return 0
+}
+
 # add_deps : folds the current `hash`'s dependencies into it, scanning for
 # them (and recording what it found) if they are not yet recorded.
 add_deps() {
@@ -966,6 +1127,7 @@ add_deps() {
     if [[ -n $list ]] && mkdir -p -- "$cache_dir" 2>/dev/null &&
       printf '%s' "${deps[@]/%/$'\n'}" 2>/dev/null >"$list.$$"; then
       mv -f -- "$list.$$" "$list" 2>/dev/null || rm -f -- "$list.$$"
+      record_root
     fi
     ((${#deps[@]})) || return 0
   fi
@@ -1164,6 +1326,7 @@ mkdir -p -- "$cache_dir" || die "cannot create $cache_dir"
 # Only the user reads the cache: the environments in it can hold paths and
 # values they would not share.
 chmod 700 -- "$cache_dir" 2>/dev/null || true
+record_root
 exec {lock_fd}>>"$cache_dir/.lock" || die "cannot open $cache_dir/.lock"
 if ! flock -w "$LOCK_TIMEOUT" "$lock_fd"; then
   fail -m "timed out after ${LOCK_TIMEOUT}s waiting for another capture of $root"
@@ -1870,7 +2033,7 @@ rm -f -- "$cache_dir/$key.failed" "$cache_dir/$pre_key.failed"
 # prunes, so a cache hit costs nothing; an old entry pruned while still in
 # use (another branch, say) costs one capture.
 find "$cache_dir" -mindepth 1 -maxdepth 1 \( -type f -o -type l \) -mtime +"$PRUNE_DAYS" \
-  ! -name .lock ! -name last-good ! -name "$key.*" ! -name "${deps_file##*/}" \
+  ! -name .lock ! -name last-good ! -name "$ROOT_RECORD" ! -name "$key.*" ! -name "${deps_file##*/}" \
   -delete 2>/dev/null || true
 
 printf '%s' "$output"

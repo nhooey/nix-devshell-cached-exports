@@ -1321,6 +1321,95 @@ prune_cache() {
   [ "$status" -eq 2 ]
 }
 
+# captured_root DIR : the flake-minimal fixture copied to DIR and captured;
+# sets `proj` to its root, `folder` to its cache folder and `k` to its key,
+# the same for every copy, since the key holds no path.
+captured_root() {
+  load_fixture flake-minimal "$1"
+  cd "$proj"
+  run ndce
+  [ "$status" -eq 0 ]
+  folder=$(dirname "$(ndce --print-cache-path)")
+  k=$(key)
+}
+
+# live_and_gone : two captured roots, `live` and `gone`, with their folders
+# `live_folder` and `gone_folder`; the root `gone` is then deleted.
+live_and_gone() {
+  captured_root "$BATS_TEST_TMPDIR/live"
+  live=$proj live_folder=$folder
+  captured_root "$BATS_TEST_TMPDIR/gone"
+  gone=$proj gone_folder=$folder
+  [ -L "$gone_folder/$k.profile" ]
+  cd "$BATS_TEST_TMPDIR"
+  rm -rf -- "$gone"
+}
+
+@test "a capture records the cache folder's project root" {
+  captured_root "$BATS_TEST_TMPDIR/proj"
+  [ "$(cat "$folder/root")" = "$proj" ]
+  [ -z "$(find "$folder" -name '.root.*')" ]
+}
+
+@test "--prune deletes the whole folder of a project root that no longer exists, GC roots too, and keeps a live root's" {
+  live_and_gone
+  run --separate-stderr ndce --prune
+  [ "$status" -eq 0 ]
+  [ ! -e "$gone_folder" ]
+  [ -e "$live_folder/$k.sh" ] && [ -L "$live_folder/$k.profile" ] && [ -L "$live_folder/last-good" ]
+  [ "$(cat "$live_folder/root")" = "$live" ]
+  [[ $output == *"removed 1 entries and 1 GC roots ("*") in 1 of 2 project folders: every file of the 1 folders whose project root no longer exists (1 entries, 1 GC roots), "* ]]
+  [[ $output != *"no project root it can check"* ]]
+}
+
+@test "--prune --dry-run counts and lists a gone root's folder, and deletes nothing" {
+  live_and_gone
+  files=$(find "$gone_folder" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')
+  before=$(find "$XDG_CACHE_HOME" | LC_ALL=C sort)
+  run --separate-stderr ndce --prune --dry-run
+  [ "$status" -eq 0 ]
+  [ "$(find "$XDG_CACHE_HOME" | LC_ALL=C sort)" = "$before" ]
+  [[ $output == *"$gone_folder/$k.profile"$'\n'* && $output == *"$gone_folder/root"$'\n'* ]]
+  [[ $output != *"$live_folder"* ]]
+  [ "$(grep -c '^/' <<<"$output")" -eq "$files" ]
+  [[ ${lines[-1]} == *"would remove 1 entries and 1 GC roots ($files files, "*") in 1 of 2 project folders: every file of the 1 folders whose project root no longer exists (1 entries, 1 GC roots), "* ]]
+}
+
+@test "--prune finds a folder's root in its entries' headers when it has no record: gone, the folder goes; live, it gains its record" {
+  live_and_gone
+  rm -- "$live_folder/root" "$gone_folder/root"
+  run --separate-stderr ndce --prune
+  [ "$status" -eq 0 ]
+  [ ! -e "$gone_folder" ]
+  [ -e "$live_folder/$k.sh" ]
+  [ "$(cat "$live_folder/root")" = "$live" ]
+}
+
+@test "--prune keeps a folder whose root it can't check, pruning it by age alone" {
+  prune_cache
+  # Neither names a root whose hash is its folder's name.
+  printf '# nix-devshell-cached-exports v3 root=%s key=%s\n' "$BATS_TEST_TMPDIR/nowhere" "$new" >"$a/$new.sh"
+  touch -d '2 days ago' "$a/$new.sh"
+  printf '%s' "$BATS_TEST_TMPDIR/elsewhere" >"$b/root"
+  run --separate-stderr ndce --prune --keep-days 7
+  [ "$status" -eq 0 ]
+  [ -e "$a/$new.sh" ] && [ -e "$a/$good.sh" ] && [ ! -e "$a/$old.sh" ]
+  [ -e "$b/$mid.sh" ] && [ ! -e "$b/$old.sh" ] && [ -e "$b/root" ]
+  [[ $output == *"removed 3 entries and 3 GC roots"*"every file of the 0 folders whose project root no longer exists (0 entries, 0 GC roots)"*"; 2 folders name no project root it can check, so only age prunes them" ]]
+}
+
+@test "--prune keeps the folder of a root it can't see for lack of permission" {
+  [ "$(id -u)" -ne 0 ] || skip "root searches any directory"
+  captured_root "$BATS_TEST_TMPDIR/shut/proj"
+  cd "$BATS_TEST_TMPDIR"
+  chmod u-x "$BATS_TEST_TMPDIR/shut"
+  run --separate-stderr ndce --prune
+  chmod u+x "$BATS_TEST_TMPDIR/shut"
+  [ "$status" -eq 0 ]
+  [ -e "$folder/$k.sh" ] && [ -L "$folder/$k.profile" ]
+  [[ $output == *"; 1 folders name no project root it can check"* ]]
+}
+
 # A fake store, with one devshell path in it, for the PATH and GC tests.
 fake_store() {
   export NIX_STORE_DIR=$BATS_TEST_TMPDIR/store
