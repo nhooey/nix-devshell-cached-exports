@@ -1,5 +1,7 @@
 {
   lib,
+  runCommand,
+  symlinkJoin,
   writeShellApplication,
   coreutils,
   findutils,
@@ -26,24 +28,39 @@ let
     gnugrep
     util-linux # flock
   ];
+
+  share = runCommand "nix-devshell-cached-exports-share" { } ''
+    mkdir --parents "$out/share/nix-devshell-cached-exports/zdotdir"
+    cp ${./share/nix-devshell-cached-exports/defaults.toml} "$out/share/nix-devshell-cached-exports/defaults.toml"
+    cp ${./share/nix-devshell-cached-exports/shell-hook.sh} "$out/share/nix-devshell-cached-exports/shell-hook.sh"
+    cp ${./share/nix-devshell-cached-exports/bash-env.sh} "$out/share/nix-devshell-cached-exports/bash-env.sh"
+    cp ${./share/nix-devshell-cached-exports/zdotdir/.zshenv} "$out/share/nix-devshell-cached-exports/zdotdir/.zshenv"
+  '';
+
+  bin = writeShellApplication {
+    name = "nix-devshell-cached-exports";
+    runtimeInputs = [ ];
+    # The source file's shebang is dropped: it would no longer be on the first
+    # line, and writeShellApplication supplies its own.
+    text = ''
+      __NDCE_TOOLS_PATH=${lib.escapeShellArg (lib.makeBinPath tools)}
+      __NDCE_SHARE_DIR=${lib.escapeShellArg "${share}/share/nix-devshell-cached-exports"}
+      __NDCE_DEFAULTS_FILE=${lib.escapeShellArg "${share}/share/nix-devshell-cached-exports/defaults.toml"}
+    ''
+    + lib.removePrefix "#!/usr/bin/env bash\n" (builtins.readFile ./bin/nix-devshell-cached-exports);
+  };
 in
-(writeShellApplication {
+symlinkJoin {
   name = "nix-devshell-cached-exports";
-  runtimeInputs = [ ];
-  # The source file's shebang is dropped: it would no longer be on the first
-  # line, and writeShellApplication supplies its own.
-  text = ''
-    __NDCE_TOOLS_PATH=${lib.escapeShellArg (lib.makeBinPath tools)}
-    __NDCE_DEFAULTS_FILE=${./share/nix-devshell-cached-exports/defaults.toml}
-  ''
-  + lib.removePrefix "#!/usr/bin/env bash\n" (builtins.readFile ./bin/nix-devshell-cached-exports);
-}).overrideAttrs
-  (old: {
-    meta = (old.meta or { }) // {
-      description = "Print a Nix devshell's environment as cached export statements";
-      homepage = "https://github.com/nhooey/nix-devshell-cached-exports";
-      license = lib.licenses.mit;
-      mainProgram = "nix-devshell-cached-exports";
-      platforms = lib.platforms.unix;
-    };
-  })
+  paths = [
+    bin
+    share
+  ];
+  meta = {
+    description = "Print a Nix devshell's environment as cached export statements";
+    homepage = "https://github.com/nhooey/nix-devshell-cached-exports";
+    license = lib.licenses.mit;
+    mainProgram = "nix-devshell-cached-exports";
+    platforms = lib.platforms.unix;
+  };
+}
