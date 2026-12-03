@@ -1,0 +1,11 @@
+{
+  "nix-devshell-cached-exports": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "./session-start.sh",
+        "timeout": 10
+      }
+    ]
+  }
+}

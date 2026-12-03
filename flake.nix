@@ -66,10 +66,21 @@
             gnugrep
             jq
             util-linux
+            zsh
           ];
         in
         {
-          packages.default = pkgs.callPackage ./package.nix { };
+          packages = {
+            default = pkgs.callPackage ./package.nix { };
+            antigravity-plugin = pkgs.runCommand "nix-devshell-cached-exports-antigravity-plugin" { } ''
+              mkdir --parents "$out"
+              cp ${./plugins/antigravity/plugin.json} "$out/plugin.json"
+              cp ${./plugins/antigravity/hooks.json} "$out/hooks.json"
+              cp ${./plugins/antigravity/session-start.sh} "$out/session-start.sh"
+              cp ${./hooks/common.sh} "$out/common.sh"
+              chmod u+x "$out/session-start.sh"
+            '';
+          };
 
           checks = {
             shellcheck =
@@ -92,15 +103,18 @@
               cp -r ${./.} src
               chmod -R u+w src
               cd src
-              patchShebangs bin hooks scripts tests
+              patchShebangs bin hooks plugins scripts share tests
               export HOME=$TMPDIR/home
               mkdir -p "$HOME"
+              # Prevent a host /etc/zshenv (e.g. nix-darwin) from resetting PATH in zsh tests.
+              export __ETC_ZSHENV_SOURCED=1
               export NDCE_TEST_PLUGIN_SOURCE=${./.}
               scripts/ndce-dev test
               touch $out
             '';
 
             package = config.packages.default;
+            antigravity-plugin = config.packages.antigravity-plugin;
 
             # The darwin module, evaluated against stubs of the nix-darwin
             # options it reads and sets; see tests/darwin-module.nix.
@@ -122,7 +136,10 @@
             };
             settings.formatter.shfmt.includes = [
               "bin/nix-devshell-cached-exports"
+              "hooks/*.sh"
+              "plugins/antigravity/*.sh"
               "scripts/*"
+              "share/nix-devshell-cached-exports/*.sh"
               "tests/stubs/*"
             ];
           };

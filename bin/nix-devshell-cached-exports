@@ -46,6 +46,8 @@ self=$0
 usage() {
   cat <<EOF
 Usage: $PROG [export] [--dir PATH] [--refresh | --max-wait SECONDS] [--format bash]
+       $PROG --shell-hook
+       $PROG --exec [--] PROGRAM [ARGS...]
        $PROG --print-key [--dir PATH]
        $PROG --print-cache-path [--dir PATH]
        $PROG --prune [--keep-days N] [--dry-run]
@@ -65,6 +67,9 @@ from a cache keyed on the files that define the devshell:
                       most SECONDS for it; after that, print the last good
                       environment (or nothing) and exit 0
   --format bash       output format (only bash, which zsh also sources)
+  --shell-hook        print the shell hook that loads exports and reloads on cd
+  --exec PROGRAM ...  run PROGRAM with ZDOTDIR and BASH_ENV set so non-interactive
+                      zsh and bash child shells load the shell hook automatically
   --print-key         print the cache key and exit
   --print-cache-path  print the path of the cache entry for the current key
   --prune             in every project's cache folder, delete the entries (and
@@ -115,7 +120,8 @@ declare -rA SETTING_ENV=([passthrough]=NDCE_PASSTHROUGH [exclude]=NDCE_EXCLUDE
   ["prepend-vars"]=NDCE_PREPEND_VARS ["secret-vars"]=NDCE_SECRET_VARS
   ["flake-source"]=NDCE_FLAKE_SOURCE)
 
-defaults_file=${__NDCE_DEFAULTS_FILE:-${self%/*}/../share/$PROG/defaults.toml}
+share_dir=${__NDCE_SHARE_DIR:-${self%/*}/../share/$PROG}
+defaults_file=${__NDCE_DEFAULTS_FILE:-$share_dir/defaults.toml}
 if [[ ${XDG_CONFIG_HOME-} == /* ]]; then
   user_config_file=$XDG_CONFIG_HOME/$PROG/config.toml
 elif [[ -n ${HOME-} ]]; then
@@ -402,6 +408,7 @@ max_wait=
 keep_days=
 dry_run=0
 forget_root=
+exec_args=()
 
 set_mode() {
   if [[ -n $mode && $mode != "$1" ]]; then
@@ -450,6 +457,16 @@ while (($#)); do
   --print-cache-path) set_mode print-cache-path ;;
   --print-config) set_mode print-config ;;
   --print-defaults) set_mode print-defaults ;;
+  --shell-hook) set_mode shell-hook ;;
+  --exec)
+    set_mode exec
+    shift
+    if [[ ${1-} == -- ]]; then
+      shift
+    fi
+    exec_args=("$@")
+    break
+    ;;
   --prune) set_mode prune ;;
   --forget)
     (($# >= 2)) && [[ -n $2 ]] || usage_error "--forget needs a project root"
@@ -500,9 +517,32 @@ elif [[ -n $keep_days ]] || ((dry_run)); then
   usage_error "--keep-days needs --prune, and --dry-run --prune or --forget"
 fi
 
-if [[ $mode == print-config || $mode == print-defaults ]]; then
+if [[ $mode == print-config || $mode == print-defaults || $mode == shell-hook || $mode == exec ]]; then
   ((! dir_given && ! refresh)) && [[ -z $max_wait ]] ||
     usage_error "--$mode cannot be combined with --dir, --refresh or --max-wait"
+fi
+
+if [[ $mode == shell-hook ]]; then
+  [[ -r $share_dir/shell-hook.sh ]] || die "cannot read the shell hook: $share_dir/shell-hook.sh"
+  cat -- "$share_dir/shell-hook.sh"
+  exit 0
+fi
+
+# Compromise: plan node native-cross-harness-plugins
+if [[ $mode == exec ]]; then
+  ((${#exec_args[@]} > 0)) && [[ -n ${exec_args[0]} ]] || usage_error "--exec needs a program to run"
+  [[ -d $share_dir/zdotdir && -f $share_dir/zdotdir/.zshenv && -f $share_dir/bash-env.sh ]] ||
+    die "cannot locate shell wrapper files in $share_dir"
+  share_dir=$(cd -P -- "$share_dir" && pwd)
+  (PATH=$caller_path exec "$BASH" "$self" </dev/null >/dev/null 2>&1 &)
+  export __NDCE_ORIG_ZDOTDIR="${ZDOTDIR-}"
+  export __NDCE_ORIG_ZDOTDIR_SET="${ZDOTDIR+1}"
+  export ZDOTDIR="$share_dir/zdotdir"
+  export __NDCE_ORIG_BASH_ENV="${BASH_ENV-}"
+  export __NDCE_ORIG_BASH_ENV_SET="${BASH_ENV+1}"
+  export BASH_ENV="$share_dir/bash-env.sh"
+  PATH=$caller_path
+  exec "${exec_args[@]}"
 fi
 
 if [[ ${XDG_CACHE_HOME-} == /* ]]; then

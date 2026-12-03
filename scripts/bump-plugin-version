@@ -63,5 +63,10 @@ for f in "$plugin" "$marketplace"; do
   sed -i.bak -E "s/(\"version\": *\")$old\"/\1$new\"/" "$f"
   rm -f "$f.bak"
 done
+antigravity_plugin=$root/plugins/antigravity/plugin.json
+if [[ -f $antigravity_plugin ]]; then
+  sed -i.bak -E "s/(\"version\": *\")[^\"]+\"/\1$new\"/" "$antigravity_plugin"
+  rm -f "$antigravity_plugin.bak"
+fi
 printf '%s %s\n' "$new" "$hash" >"$hashfile"
 echo "plugin version $old -> $new"

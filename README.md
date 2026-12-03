@@ -186,10 +186,23 @@ if [ -z "${NDCE_LOADED:-}" ]; then
 fi
 ```
 
+### Launching another harness (`--exec`) and the Antigravity plugin
+
+For coding agents that do not expose a per-command environment file like Claude Code's `CLAUDE_ENV_FILE`, launch the agent through `nix-devshell-cached-exports --exec`:
+
+```bash
+nix-devshell-cached-exports --exec agy
+```
+
+`--exec` sets `ZDOTDIR` and `BASH_ENV` to lightweight wrappers that restore the caller's original `ZDOTDIR` / `BASH_ENV`, chain the user's own `.zshenv` or `BASH_ENV` file, and load `eval "$(nix-devshell-cached-exports --shell-hook)"` in non-interactive `zsh` and `bash` child shells only (interactive shells are left untouched).
+This repository also ships an Antigravity plugin under `plugins/antigravity/` (packaged as `packages.<system>.antigravity-plugin`) whose `SessionStart` hook warms the cache in the background and injects a system message telling the session the devshell is already loaded.
+
 ## Command reference
 
 ```
 nix-devshell-cached-exports [export] [--dir PATH] [--refresh | --max-wait SECONDS] [--format bash]
+nix-devshell-cached-exports --shell-hook
+nix-devshell-cached-exports --exec [--] PROGRAM [ARGS...]
 nix-devshell-cached-exports --print-key [--dir PATH]
 nix-devshell-cached-exports --print-cache-path [--dir PATH]
 nix-devshell-cached-exports --prune [--keep-days N] [--dry-run]
@@ -207,6 +220,8 @@ nix-devshell-cached-exports -h | --help
   Without this option a call waits up to 15 minutes.
   It can't be combined with `--refresh`.
 - `--format bash` is the only format; `fish` and `json` exit 2 with "not supported yet".
+- `--shell-hook` prints the cross-shell hook snippet that loads the current directory's exports and defines `cd` to reload on directory changes.
+- `--exec [--] PROGRAM [ARGS...]` warms the cache in the background and `exec`s `PROGRAM` with `ZDOTDIR` and `BASH_ENV` configured so non-interactive `zsh` and `bash` child shells evaluate `--shell-hook`.
 - `--print-key` prints the cache key; `--print-cache-path` prints the path of the cache entry.
   Neither captures anything.
 - `--prune` sweeps the cache folders of every project, not only the current one's (see [Pruning](#pruning)).

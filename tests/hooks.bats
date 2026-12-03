@@ -22,6 +22,10 @@ if [ "\${1-}" = --print-key ]; then
   [ -n "\${NDCE_STUB_NO_PROJECT-}" ] || echo 0123456789abcdef
   exit 0
 fi
+if [ "\${1-}" = --shell-hook ]; then
+  cat -- "$REPO_ROOT/share/nix-devshell-cached-exports/shell-hook.sh"
+  exit 0
+fi
 if [ -n "\${NDCE_STUB_RELEASE-}" ]; then
   for _ in \$(seq 100); do
     [ -e "\$NDCE_STUB_RELEASE" ] && break
@@ -92,6 +96,27 @@ EXPECTED_CD_LINE='cd() { builtin cd "$@" || return; command -v nix-devshell-cach
   [ "$status" -eq 0 ]
   [ "$(cat "$ENV_FILE")" = 'command -v nix-devshell-cached-exports >/dev/null 2>&1 && eval "$(nix-devshell-cached-exports --max-wait 10 </dev/null)"
 cd() { builtin cd "$@" || return; command -v nix-devshell-cached-exports >/dev/null 2>&1 && eval "$(nix-devshell-cached-exports --max-wait 10 </dev/null)"; return 0; }' ]
+}
+
+@test "command supports --shell-hook: env file uses --shell-hook once and reloads on cd" {
+  NDCE_STUB_HELP='  --shell-hook        ...
+  --max-wait SECONDS  ...' PATH="$STUB_DIR:$BARE_PATH" CLAUDE_ENV_FILE="$ENV_FILE" run "$HOOK"
+  [ "$status" -eq 0 ]
+  expected='command -v nix-devshell-cached-exports >/dev/null 2>&1 && eval "$(nix-devshell-cached-exports --shell-hook </dev/null)"'
+  [ "$(cat "$ENV_FILE")" = "$expected" ]
+
+  # Running a second time does not duplicate the line.
+  NDCE_STUB_HELP='  --shell-hook        ...' PATH="$STUB_DIR:$BARE_PATH" CLAUDE_ENV_FILE="$ENV_FILE" run "$HOOK"
+  [ "$status" -eq 0 ]
+  [ "$(wc -l <"$ENV_FILE")" -eq 1 ]
+
+  mkdir -p "$BATS_TEST_TMPDIR/sub"
+  for sh in bash zsh; do
+    command -v "$sh" >/dev/null 2>&1 || continue
+    run env PATH="$STUB_DIR:$BARE_PATH" "$sh" -c '. "$1"; unset NDCE_STUB_OK; cd "$2" && echo "$PWD $NDCE_STUB_OK"' _ "$ENV_FILE" "$BATS_TEST_TMPDIR/sub"
+    [ "$status" -eq 0 ]
+    [[ $output == *"/sub 1" ]]
+  done
 }
 
 @test "the env file's cd loads again after changing directory, and keeps cd's status" {
@@ -221,7 +246,33 @@ hook_input() {
 
 @test "hooks.json registers every hook script, and each one exists" {
   for f in "$REPO_ROOT"/hooks/*.sh; do
+    [ "${f##*/}" = common.sh ] && continue
     grep -qF "/hooks/${f##*/}\"" "$REPO_ROOT/hooks/hooks.json"
   done
   jq -e '.hooks.SessionStart and .hooks.SubagentStart and (.hooks.PreToolUse[0].matcher == "Bash")' "$REPO_ROOT/hooks/hooks.json"
+}
+
+@test "Antigravity SessionStart in a Nix project: valid injectSteps JSON and background warm-up" {
+  HOOK="$REPO_ROOT/plugins/antigravity/session-start.sh"
+  run env PATH="$STUB_DIR:$PATH" "$HOOK" <<<"$(printf '{"conversationId":"c","cwd":"/some/project","hookEventName":"SessionStart"}')"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.injectSteps | length' <<<"$output")" -eq 1 ]
+  [[ $(jq -r '.injectSteps[0].systemMessage.systemMessage' <<<"$output") == *"nix-devshell-cached-exports --exec"* ]]
+  [ "$(cat "$STUB_LOG.print-key")" = "--print-key --dir /some/project" ]
+  wait_for_calls 1
+}
+
+@test "Antigravity SessionStart outside a Nix project or without command: quiet exit 0" {
+  HOOK="$REPO_ROOT/plugins/antigravity/session-start.sh"
+  NDCE_STUB_NO_PROJECT=1 run env PATH="$STUB_DIR:$PATH" "$HOOK" <<<"$(printf '{"conversationId":"c","cwd":"/tmp","hookEventName":"SessionStart"}')"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  run env PATH="$BARE_PATH" "$HOOK" <<<"$(printf '{"conversationId":"c","cwd":"/tmp","hookEventName":"SessionStart"}')"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+}
+
+@test "Antigravity plugin manifest and hooks.json are valid and version-aligned" {
+  v=$(jq -r .version "$REPO_ROOT/.claude-plugin/plugin.json")
+  [ "$(jq -r .version "$REPO_ROOT/plugins/antigravity/plugin.json")" = "$v" ]
+  [ "$(jq -r '.["nix-devshell-cached-exports"].SessionStart[0].command' "$REPO_ROOT/plugins/antigravity/hooks.json")" = "./session-start.sh" ]
+  [ -x "$REPO_ROOT/plugins/antigravity/session-start.sh" ]
 }
