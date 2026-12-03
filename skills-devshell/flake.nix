@@ -6,15 +6,16 @@
     systems.url = "github:nix-systems/default";
 
     # The builder lib; it carries no skill inputs.
-    agent-skill-flake = {
-      url = "github:nhooey/agent-skill-flake";
+    agent-skills-nix = {
+      url = "github:nhooey/agent-skills-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # skillspkgs' per-family skill combinations. It follows `nixpkgs` but not
-    # `agent-skill-flake`, so its sources keep their own compatible builder.
-    skillspkgs-combinations = {
-      url = "github:nhooey/skillspkgs?dir=sources/combinations";
+    # agent-skills-nixpkgs' per-family skill combinations. It follows `nixpkgs`
+    # but not `agent-skills-nix`, so its sources keep their own compatible
+    # builder.
+    agent-skills-nixpkgs-combinations = {
+      url = "github:nhooey/agent-skills-nixpkgs?dir=sources/combinations";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
@@ -22,17 +23,17 @@
   outputs =
     {
       nixpkgs,
-      agent-skill-flake,
+      agent-skills-nix,
       ...
     }@inputs:
-    agent-skill-flake.lib.mkDevshellSkillsFlake {
+    agent-skills-nix.lib.mkDevshellSkillsFlake {
       inherit nixpkgs;
       systems = import inputs.systems;
       name = "nix-devshell-cached-exports-skills";
       sources = [
         # The Nix tooling family's combination, and nothing beyond it: the
         # shell skills this Shell repository needs are already in it.
-        { source = inputs.skillspkgs-combinations.combinations.nix-tooling; }
+        { source = inputs.agent-skills-nixpkgs-combinations.combinations.nix-tooling; }
       ];
     };
 }
