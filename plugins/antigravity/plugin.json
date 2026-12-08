@@ -1,7 +1,7 @@
 {
   "name": "nix-devshell-cached-exports",
   "description": "Warm the nix-devshell-cached-exports cache and inform Antigravity sessions when the Nix devshell is loaded",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "author": {
     "name": "Neil Hooey"
   },
