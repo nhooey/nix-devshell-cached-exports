@@ -13,6 +13,6 @@ Every Bash command you run starts there, with this worktree's Nix devshell alrea
   Later commands load in milliseconds.
 - Stay in this worktree.
   A `cd` into another checkout inside `bash -c` or a script keeps this worktree's tools and environment, and runs them against the wrong files without any error.
-- Commit your work on this branch.
-  Don't push and don't change other branches unless asked.
-- Finish with the branch name, the commits you made, and what you tested.
+- Commit your work on this branch, and either open a PR (if asked) or leave the branch for the parent to merge.
+  Don't push or change other branches unless asked.
+- As your final step before finishing with the branch name, the commits you made, and what you tested, run `worktrees release` so the worktree is left unlocked and committed even without the `SubagentStop` hook.
