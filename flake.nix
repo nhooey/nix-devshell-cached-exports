@@ -81,6 +81,7 @@
             git
             gnugrep
             jq
+            parallel
             util-linux
             zsh
           ];
@@ -125,7 +126,7 @@
               # Prevent a host /etc/zshenv (e.g. nix-darwin) from resetting PATH in zsh tests.
               export __ETC_ZSHENV_SOURCED=1
               export NDCE_TEST_PLUGIN_SOURCE=${./.}
-              scripts/ndce-dev test
+              scripts/ndce-dev test --timing --jobs "''${NIX_BUILD_CORES:-4}"
               touch $out
             '';
 
