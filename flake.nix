@@ -11,20 +11,8 @@
 
     systems.url = "github:nix-systems/default";
 
-    # `agent-skills-nix` is the builder library, not a skill — it provides the
-    # `flakeModules.devshellSkills` flake-parts module that wires the dev-shell
-    # skill set in below. That module bundles numtide/devshell, so this flake
-    # needs no `devshell` input of its own. The skill sources themselves are NOT
-    # inputs here: they live only in the `skills-devshell/` sub-flake's lock,
-    # which this dev shell invokes at RUNTIME (never as a root input), keeping
-    # this flake a leaf with zero skill inputs.
-    agent-skills-nix = {
-      url = "github:nhooey/agent-skills-nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    treefmt-nix = {
-      url = "github:numtide/treefmt-nix";
+    devshell = {
+      url = "github:numtide/devshell";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -35,8 +23,12 @@
         systems.follows = "systems";
         flake-parts.follows = "flake-parts";
         treefmt-nix.follows = "treefmt-nix";
-        agent-skills-nix.follows = "agent-skills-nix";
       };
+    };
+
+    treefmt-nix = {
+      url = "github:numtide/treefmt-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
@@ -50,17 +42,9 @@
       systems = import systems;
 
       imports = [
-        inputs.agent-skills-nix.flakeModules.devshellSkills
+        inputs.devshell.flakeModule
         inputs.treefmt-nix.flakeModule
       ];
-
-      # numtide/devshell installs its launcher as $DEVSHELL_DIR/bin/<name>,
-      # so the name must not be the command's: inside this devshell it would
-      # shadow the real command, and with no arguments start an interactive
-      # shell that waits on stdin.
-      agent-skills-nix.devshellSkills = {
-        name = "nix-devshell-cached-exports-dev";
-      };
 
       # services.nix-devshell-cached-exports.prune: a weekly `--prune` from a
       # launchd user agent (modules/darwin.nix).
@@ -165,7 +149,12 @@
             };
           };
 
+          # numtide/devshell installs its launcher as $DEVSHELL_DIR/bin/<name>,
+          # so the name must not be the command's: inside this devshell it would
+          # shadow the real command, and with no arguments start an interactive
+          # shell that waits on stdin.
           devshells.default = {
+            name = "nix-devshell-cached-exports-dev";
             packages = testInputs ++ [
               pkgs.shellcheck
               pkgs.shfmt
