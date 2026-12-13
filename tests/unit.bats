@@ -940,11 +940,11 @@ wait_for_entry() {
 @test "--max-wait, slow first capture: returns early with nothing, capture finishes in the background" {
   load_fixture flake-minimal
   cd "$proj"
-  export STUB_NIX_SLEEP=3
+  export STUB_NIX_SLEEP=6
 
   start=$SECONDS
   run --separate-stderr ndce --max-wait 1
-  [ $((SECONDS - start)) -lt 3 ]
+  [ $((SECONDS - start)) -lt 6 ]
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   [[ "$stderr" == *"still capturing"* ]]
@@ -1684,7 +1684,11 @@ two_projects() {
   export STUB_NIX_SLEEP=1
   ndce >"$BATS_TEST_TMPDIR/out" 2>"$BATS_TEST_TMPDIR/err" &
   pid=$!
-  sleep 0.4
+  for _ in $(seq 100); do
+    [ "$(nix_log_lines)" -ge 1 ] && break
+    sleep 0.1
+  done
+  [ "$(nix_log_lines)" -ge 1 ]
   echo '{"updated by the user": true}' >flake.lock
   wait "$pid"
   [ "$(cat flake.lock)" = '{"updated by the user": true}' ]
