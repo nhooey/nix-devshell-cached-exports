@@ -7,7 +7,7 @@
 # spelling can pass it, and a comment holding one of these fails it.
 
 @test "no test or script stages changes it does not name" {
-  cd "$(dirname "${BATS_TEST_FILENAME}")/.."
+  cd "$(dirname "${BATS_TEST_FILENAME}")/../.."
   pattern='git( -C [^ ]+)* ((add|stage)( -[^ ]+)* (-[^- ]*A|--all|(-u|--update|\.|\./|:/|\*) *($|[;&|)]))|commit( -[^ ]+)* (--all|-[^- ]*a))'
   run grep -rnE -- "$pattern" tests scripts
   [ "$status" -eq 1 ] || {

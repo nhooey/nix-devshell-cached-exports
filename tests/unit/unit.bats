@@ -14,7 +14,7 @@
 bats_require_minimum_version 1.5.0
 
 setup() {
-  repo=$(cd "$(dirname "${BATS_TEST_FILENAME}")/.." && pwd)
+  repo=$(cd "$(dirname "${BATS_TEST_FILENAME}")/../.." && pwd)
   stubs=$repo/tests/stubs
   fixtures=$repo/tests/fixtures
   ndce_bin=${NDCE_BIN:-$repo/bin/nix-devshell-cached-exports}

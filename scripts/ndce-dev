@@ -21,8 +21,8 @@ readonly LINT_FILES=(
   tests/stubs/*
 )
 # The sandbox-safe suites (`nix` is stubbed) and the one against real nix.
-readonly UNIT_SUITES=(tests/unit.bats tests/hooks.bats tests/ndce-dev.bats tests/sweeping-git-add.bats)
-readonly E2E_SUITES=(tests/e2e.bats)
+readonly UNIT_SUITES=(tests/unit/unit.bats tests/unit/hooks.bats tests/unit/ndce-dev.bats tests/unit/sweeping-git-add.bats)
+readonly E2E_SUITES=(tests/integration/e2e.bats)
 
 usage() {
   cat <<'EOF'

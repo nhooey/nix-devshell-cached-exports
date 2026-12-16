@@ -31,10 +31,10 @@ let
 
   share = runCommand "nix-devshell-cached-exports-share" { } ''
     mkdir --parents "$out/share/nix-devshell-cached-exports/zdotdir"
-    cp ${./share/nix-devshell-cached-exports/defaults.toml} "$out/share/nix-devshell-cached-exports/defaults.toml"
-    cp ${./share/nix-devshell-cached-exports/shell-hook.sh} "$out/share/nix-devshell-cached-exports/shell-hook.sh"
-    cp ${./share/nix-devshell-cached-exports/bash-env.sh} "$out/share/nix-devshell-cached-exports/bash-env.sh"
-    cp ${./share/nix-devshell-cached-exports/zdotdir/.zshenv} "$out/share/nix-devshell-cached-exports/zdotdir/.zshenv"
+    cp ${../../share/nix-devshell-cached-exports/defaults.toml} "$out/share/nix-devshell-cached-exports/defaults.toml"
+    cp ${../../share/nix-devshell-cached-exports/shell-hook.sh} "$out/share/nix-devshell-cached-exports/shell-hook.sh"
+    cp ${../../share/nix-devshell-cached-exports/bash-env.sh} "$out/share/nix-devshell-cached-exports/bash-env.sh"
+    cp ${../../share/nix-devshell-cached-exports/zdotdir/.zshenv} "$out/share/nix-devshell-cached-exports/zdotdir/.zshenv"
   '';
 
   bin = writeShellApplication {
@@ -47,7 +47,9 @@ let
       __NDCE_SHARE_DIR=${lib.escapeShellArg "${share}/share/nix-devshell-cached-exports"}
       __NDCE_DEFAULTS_FILE=${lib.escapeShellArg "${share}/share/nix-devshell-cached-exports/defaults.toml"}
     ''
-    + lib.removePrefix "#!/usr/bin/env bash\n" (builtins.readFile ./bin/nix-devshell-cached-exports);
+    + lib.removePrefix "#!/usr/bin/env bash\n" (
+      builtins.readFile ../../bin/nix-devshell-cached-exports
+    );
   };
 in
 symlinkJoin {
