@@ -2,7 +2,7 @@
 
 It has two parts, installed separately:
 
-- **The command:** `bin/nix-devshell-cached-exports`, packaged by `package.nix` and installed with `nix profile`.
+- **The command:** `bin/nix-devshell-cached-exports`, packaged by `pkgs/nix-devshell-cached-exports/default.nix` and installed with `nix profile`.
 - **The Claude Code plugin:** `.claude-plugin/`, `hooks/` and `agents/`, installed with `/plugin`.
 
 `README.md` describes how both behave.

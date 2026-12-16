@@ -6,7 +6,7 @@
 bats_require_minimum_version 1.5.0
 
 setup() {
-  REPO_ROOT=$(cd "$(dirname "${BATS_TEST_FILENAME}")/.." && pwd)
+  REPO_ROOT=$(cd "$(dirname "${BATS_TEST_FILENAME}")/../.." && pwd)
   DEV=$REPO_ROOT/scripts/ndce-dev
 }
 
@@ -44,9 +44,9 @@ setup() {
 @test "--dry-run prints each command's invocation, from the repository root" {
   cd "$BATS_TEST_TMPDIR"
   run "$DEV" --dry-run test --filter foo
-  [ "$output" = "bats tests/unit.bats tests/hooks.bats tests/ndce-dev.bats tests/sweeping-git-add.bats --filter foo" ]
+  [ "$output" = "bats tests/unit/unit.bats tests/unit/hooks.bats tests/unit/ndce-dev.bats tests/unit/sweeping-git-add.bats --filter foo" ]
   run "$DEV" -n e2e
-  [ "$output" = "bats tests/e2e.bats" ]
+  [ "$output" = "bats tests/integration/e2e.bats" ]
   run "$DEV" -n fmt
   [ "$output" = "nix fmt --" ]
   run "$DEV" -n check -L
@@ -84,5 +84,5 @@ setup() {
 
 @test "--dry-run quotes arguments so the printed line can be run again" {
   run "$DEV" -n test --filter 'a b'
-  [ "$output" = 'bats tests/unit.bats tests/hooks.bats tests/ndce-dev.bats tests/sweeping-git-add.bats --filter a\ b' ]
+  [ "$output" = 'bats tests/unit/unit.bats tests/unit/hooks.bats tests/unit/ndce-dev.bats tests/unit/sweeping-git-add.bats --filter a\ b' ]
 }

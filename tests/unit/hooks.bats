@@ -3,7 +3,7 @@
 # Sandbox-safe: no network access, no writes outside $BATS_TEST_TMPDIR.
 
 setup() {
-  REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
+  REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   HOOK="$REPO_ROOT/hooks/session-start.sh"
 
   STUB_DIR="$BATS_TEST_TMPDIR/stub-bin"
