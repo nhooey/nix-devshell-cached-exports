@@ -7,6 +7,7 @@
   imports = [
     inputs.devshell.flakeModule
     inputs.treefmt-nix.flakeModule
+    inputs.nix-dev-modules.flakeModules.default
   ];
 
   perSystem =
@@ -73,31 +74,38 @@
         };
       };
 
+      nixDevModules = {
+        analysisShell = {
+          enable = true;
+          name = "nix-devshell-cached-exports-analysis";
+          languages = [ ];
+        };
+
+        treefmtPresets = {
+          enable = true;
+          markdown = false;
+          markdownSentencePerLinePkg = inputs.document-skills.packages.${system}.markdown-sentence-per-line;
+        };
+      };
+
       treefmt = {
-        projectRootFile = "flake.nix";
-        programs = {
-          nixfmt.enable = true;
-          shfmt = {
-            enable = true;
-            indent_size = 2;
-          };
+        # `checks.shellcheck` runs `scripts/ndce-dev lint` (`shellcheck --shell=bash`)
+        # over the repository's explicit file list, including sourced fragments without shebangs.
+        programs.shellcheck.enable = false;
+        settings = {
+          formatter.shfmt.includes = [
+            "bin/nix-devshell-cached-exports"
+            "hooks/*.sh"
+            "plugins/antigravity/*.sh"
+            "scripts/*"
+            "share/nix-devshell-cached-exports/*.sh"
+            "tests/stubs/*"
+          ];
+          global.excludes = [
+            ".agents/**"
+            ".claude/**"
+          ];
         };
-        settings.formatter.shfmt.includes = [
-          "bin/nix-devshell-cached-exports"
-          "hooks/*.sh"
-          "plugins/antigravity/*.sh"
-          "scripts/*"
-          "share/nix-devshell-cached-exports/*.sh"
-          "tests/stubs/*"
-        ];
-        settings.formatter.markdown-sentence-per-line = {
-          command = pkgs.lib.getExe inputs.document-skills.packages.${system}.markdown-sentence-per-line;
-          includes = [ "*.md" ];
-        };
-        settings.global.excludes = [
-          ".agents/**"
-          ".claude/**"
-        ];
       };
 
       # numtide/devshell installs its launcher as $DEVSHELL_DIR/bin/<name>,
