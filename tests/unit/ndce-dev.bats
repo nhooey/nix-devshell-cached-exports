@@ -65,8 +65,7 @@ setup() {
   git -C "$repo" add -- scripts/ndce-dev
   echo ignored >"$repo/.gitignore"
   touch "$repo/new file" "$repo/ignored"
-  printf '#!/bin/sh\necho "nix $*"\n' >"$BATS_TEST_TMPDIR/bin/nix"
-  chmod +x "$BATS_TEST_TMPDIR/bin/nix"
+  ln -sfn "$REPO_ROOT/tests/stubs/nix-echo.sh" "$BATS_TEST_TMPDIR/bin/nix"
 
   PATH="$BATS_TEST_TMPDIR/bin:$PATH" run --separate-stderr "$repo/scripts/ndce-dev" check
   [ "$status" -eq 0 ]

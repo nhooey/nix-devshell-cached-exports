@@ -13,9 +13,9 @@ defaults_toml() {
   cat "$repo/share/nix-devshell-cached-exports/defaults.toml"
 }
 
-write_user_config() {
+use_user_config() {
   mkdir -p "${user_config%/*}"
-  printf '%s\n' "$@" >"$user_config"
+  cp "$fixtures/config/$1.toml" "$user_config"
 }
 
 @test "config: the defaults file names every setting the command reads, each with a comment" {
@@ -44,7 +44,7 @@ write_user_config() {
   [[ $none == *'prepend-vars = ["PATH", "XDG_DATA_DIRS"]'* ]]
   [[ $none == *'passthrough = ["HOME", "USER", '*'"XDG_*", "TMPDIR"]'* ]]
 
-  write_user_config ''
+  use_user_config empty
   run --separate-stderr ndce --print-config
   [ "$status" -eq 0 ]
   [ "$output" = "$none" ]
@@ -52,13 +52,7 @@ write_user_config() {
 
 @test "config: a user file changes only its keys; a list replaces whole; the environment wins" {
   unset NDCE_PASSTHROUGH
-  write_user_config '# mine' \
-    'secret-vars = [' \
-    "  \"*TOKEN*\", # API tokens" \
-    "  '*KEY*'" \
-    ']' \
-    'prepend-vars = []' \
-    "flake-source = 'tree'"
+  use_user_config user-overrides
   run --separate-stderr ndce --print-config
   [ "$status" -eq 0 ]
   [[ $output == *"secret-vars = [\"*TOKEN*\", \"*KEY*\"]  # user: $user_config"* ]]
@@ -72,44 +66,44 @@ write_user_config() {
 }
 
 @test "config: a list's comma may start the next line" {
-  write_user_config 'exclude = ["A"' '  , "B"' '  ,]'
+  use_user_config leading-comma-list
   run --separate-stderr ndce --print-config
   [ "$status" -eq 0 ]
   [[ $output == *"exclude = [\"A\", \"B\"]  # user: $user_config"* ]]
 }
 
 @test "config: an unknown key, a wrong kind or value, or a key set twice is refused" {
-  write_user_config 'flake_sourc = "tree"'
+  use_user_config unknown-key-typo
   run --separate-stderr ndce --print-config
   [ "$status" -eq 1 ]
   [ "$stderr" = "nix-devshell-cached-exports: $user_config:1: unknown setting: flake_sourc (did you mean flake-source?)" ]
 
-  write_user_config '' 'colour = "red"'
+  use_user_config unknown-key-line2
   run --separate-stderr ndce --print-config
   [ "$status" -eq 1 ]
   [[ $stderr == *"$user_config:2: unknown setting: colour" ]]
 
-  write_user_config 'exclude = "SHELL"'
+  use_user_config wrong-kind
   run --separate-stderr ndce --print-config
   [ "$status" -eq 1 ]
   [[ $stderr == *"exclude takes a list"* ]]
 
-  write_user_config 'flake-source = "nope"'
+  use_user_config invalid-flake-source
   run --separate-stderr ndce --print-config
   [ "$status" -eq 1 ]
   [[ $stderr == *"flake-source must be auto, minimal or tree: nope" ]]
 
-  write_user_config 'exclude = ["A" "B"]'
+  use_user_config missing-comma
   run --separate-stderr ndce --print-config
   [ "$status" -eq 1 ]
   [[ $stderr == *"expected , or ] in exclude" ]]
 
-  write_user_config 'exclude = ["A",' '"B"'
+  use_user_config unclosed-list
   run --separate-stderr ndce --print-config
   [ "$status" -eq 1 ]
   [[ $stderr == *"the list has no closing ]" ]]
 
-  write_user_config 'exclude = []' 'exclude = ["A"]'
+  use_user_config duplicate-key
   run --separate-stderr ndce --print-config
   [ "$status" -eq 1 ]
   [[ $stderr == *"$user_config:2: exclude is set twice" ]]
@@ -117,7 +111,7 @@ write_user_config() {
   # A broken user file stops a load too, rather than being ignored.
   load_fixture flake-minimal
   cd "$proj"
-  write_user_config 'colour = "red"'
+  use_user_config unknown-key
   run ndce
   [ "$status" -eq 1 ]
   [ "$(nix_log_lines)" -eq 0 ]
@@ -127,7 +121,7 @@ write_user_config() {
   load_fixture flake-minimal
   cd "$proj"
   set_stub_env 'export HF_TOKEN=tok-value KEEP_ME=1'
-  write_user_config 'secret-vars = ["*token*"]'
+  use_user_config secret-vars-token
   run --separate-stderr ndce
   [ "$status" -eq 0 ]
   [[ $output == *KEEP_ME* && $output != *tok-value* ]]

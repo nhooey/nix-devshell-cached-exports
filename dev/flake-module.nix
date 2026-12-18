@@ -99,6 +99,8 @@
             "plugins/antigravity/*.sh"
             "scripts/*"
             "share/nix-devshell-cached-exports/*.sh"
+            "tests/fixtures/shell/*.sh"
+            "tests/fixtures/stub-envs/*.sh"
             "tests/helpers/*.bash"
             "tests/stubs/*"
           ];

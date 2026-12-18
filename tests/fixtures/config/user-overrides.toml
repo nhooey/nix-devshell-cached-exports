@@ -1,0 +1,7 @@
+# mine
+secret-vars = [
+  "*TOKEN*", # API tokens
+  '*KEY*'
+]
+prepend-vars = []
+flake-source = 'tree'

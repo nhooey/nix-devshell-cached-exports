@@ -117,62 +117,14 @@ path_without_git_worktree_manager() {
 # run to $HOME/worktrees.log.
 stub_worktrees() {
   mkdir -p "$BATS_TEST_TMPDIR/bin"
-  cat >"$BATS_TEST_TMPDIR/bin/worktrees" <<'EOF'
-#!/usr/bin/env bash
-echo "worktrees $*" >>"$HOME/worktrees.log"
-EOF
-  chmod +x "$BATS_TEST_TMPDIR/bin/worktrees"
+  ln -sfn "$stubs/worktrees.sh" "$BATS_TEST_TMPDIR/bin/worktrees"
   export PATH=$BATS_TEST_TMPDIR/bin:$PATH
 }
 
-# Puts first on PATH a git-worktree-manager whose `env --shell sh` logs its
-# run to $HOME/git-worktree-manager.log and prints what the real one prints
-# for a Rust project in an environment without WORKTREE_MANAGER_EXPORTED,
-# as in a seed's run: no unset lines, the build root and the worktree's
-# folder, each language variable that isn't already set (one that is
-# counts as a person's, since no list names it), and the list of those.
-# With a $HOME/git-worktree-manager.fail file, it fails instead; a
-# $HOME/git-worktree-manager.target file holds CARGO_TARGET_DIR's value as
-# it prints it, quoted, a $HOME/git-worktree-manager.list file the list
-# it prints in place of its own, and a $HOME/git-worktree-manager.extra
-# file lines it prints after it.
+# Puts first on PATH a git-worktree-manager stub (tests/stubs/git-worktree-manager.sh).
 stub_git_worktree_manager() {
   mkdir -p "$BATS_TEST_TMPDIR/bin"
-  cat >"$BATS_TEST_TMPDIR/bin/git-worktree-manager" <<'EOF'
-#!/usr/bin/env bash
-[ "$*" = "env --shell sh" ] || exit 64
-[ -z "${WORKTREE_MANAGER_EXPORTED+set}" ] || exit 65
-echo "git-worktree-manager env in $PWD" >>"$HOME/git-worktree-manager.log"
-if [ -e "$HOME/git-worktree-manager.fail" ]; then
-  echo "git-worktree-manager stub: failing" >&2
-  exit 1
-fi
-root=$HOME/builds
-dir=$root/wt/${PWD##*/}-$(printf '%s' "$PWD" | sha256sum | cut -c1-8)
-printf "export WORKTREE_MANAGER_BUILD_ROOT='%s'\n" "$root"
-printf "export WORKTREE_MANAGER_BUILD_DIR='%s'\n" "$dir"
-listed=
-if [ -z "${CARGO_BUILD_BUILD_DIR+set}" ]; then
-  printf "export CARGO_BUILD_BUILD_DIR='%s'\n" "$root/shared/cargo-build"
-  listed=CARGO_BUILD_BUILD_DIR
-fi
-if [ -z "${CARGO_TARGET_DIR+set}" ]; then
-  if [ -e "$HOME/git-worktree-manager.target" ]; then
-    printf "export CARGO_TARGET_DIR=%s\n" "$(cat "$HOME/git-worktree-manager.target")"
-  else
-    printf "export CARGO_TARGET_DIR='%s'\n" "$dir/target"
-  fi
-  listed=${listed:+$listed:}CARGO_TARGET_DIR
-fi
-if [ -e "$HOME/git-worktree-manager.list" ]; then
-  listed=$(cat "$HOME/git-worktree-manager.list")
-fi
-printf "export WORKTREE_MANAGER_EXPORTED='%s'\n" "$listed"
-if [ -e "$HOME/git-worktree-manager.extra" ]; then
-  cat "$HOME/git-worktree-manager.extra"
-fi
-EOF
-  chmod +x "$BATS_TEST_TMPDIR/bin/git-worktree-manager"
+  ln -sfn "$stubs/git-worktree-manager.sh" "$BATS_TEST_TMPDIR/bin/git-worktree-manager"
   export PATH=$BATS_TEST_TMPDIR/bin:$PATH
 }
 
@@ -345,9 +297,7 @@ EOF
 @test "a git-worktree-manager env value with a quote, escaped as it prints it, is kept" {
   stub_git_worktree_manager
   captured_with_worktree flake-worktree BUILD_VARIABLES
-  cat >"$HOME/git-worktree-manager.target" <<'EOF'
-'it'\''s'
-EOF
+  cp "$fixtures/seeding/quoted-target.txt" "$HOME/git-worktree-manager.target"
 
   run ndce
   [ "$status" -eq 0 ]

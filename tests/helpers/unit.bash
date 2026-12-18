@@ -72,6 +72,12 @@ set_stub_env() {
   (cd "$proj" && git add -- stub-env.sh && git commit -q -m stub-env)
 }
 
+# Copies stub-env fixture $1 into the loaded project's stub-env.sh and commits it.
+use_stub_env() {
+  cp "$fixtures/stub-envs/$1" "$proj/stub-env.sh"
+  (cd "$proj" && git add -- stub-env.sh && git commit -q -m stub-env)
+}
+
 # Writes a git-initialised project at $proj whose flake.nix holds $1.
 make_flake() {
   proj=$BATS_TEST_TMPDIR/proj

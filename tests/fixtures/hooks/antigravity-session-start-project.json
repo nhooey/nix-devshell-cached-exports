@@ -1,0 +1,5 @@
+{
+  "conversationId": "c",
+  "cwd": "/some/project",
+  "hookEventName": "SessionStart"
+}

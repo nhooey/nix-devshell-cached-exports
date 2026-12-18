@@ -261,9 +261,7 @@ setup() {
 @test "a process the shell hook leaves running does not hold the capture lock" {
   load_fixture flake-minimal
   cd "$proj"
-  set_stub_env 'sleep 30 </dev/null >/dev/null 2>&1 3>&- &
-echo $! >"$PWD/bg.pid"
-export FIXTURE_MINIMAL=1'
+  use_stub_env bg-process.sh
 
   run ndce
   [ "$status" -eq 0 ]
@@ -300,9 +298,7 @@ export FIXTURE_MINIMAL=1'
 @test "text a shell hook prints to stdout does not corrupt the captured environment" {
   load_fixture flake-minimal
   cd "$proj"
-  set_stub_env 'export AAA_FIRST=1 ZZZ_LAST=2
-echo "GREETING=hello from the hook"
-printf ready'
+  use_stub_env noisy-stdout.sh
 
   run --separate-stderr ndce
   [ "$status" -eq 0 ]
@@ -421,13 +417,10 @@ wait_for_entry() {
   cd "$proj"
   dsd=$BATS_TEST_TMPDIR/devshell-dir
   mkdir -p "$dsd/bin" "$BATS_TEST_TMPDIR/real-bin"
-  printf '#!/bin/sh\n' >"$dsd/entrypoint"
-  chmod +x "$dsd/entrypoint"
+  cp "$stubs/noop.sh" "$dsd/entrypoint"
   ln -s ../entrypoint "$dsd/bin/mycmd"
-  printf '#!/bin/sh\n' >"$BATS_TEST_TMPDIR/real-bin/mycmd"
-  chmod +x "$BATS_TEST_TMPDIR/real-bin/mycmd"
-  set_stub_env "export DEVSHELL_DIR=$dsd
-export FIXTURE_MINIMAL=1"
+  cp "$stubs/noop.sh" "$BATS_TEST_TMPDIR/real-bin/mycmd"
+  set_stub_env "export DEVSHELL_DIR=$dsd FIXTURE_MINIMAL=1"
   export PATH="$BATS_TEST_TMPDIR/real-bin:$PATH"
 
   run --separate-stderr ndce
@@ -447,7 +440,7 @@ export FIXTURE_MINIMAL=1"
   cd "$proj"
   dsd=$BATS_TEST_TMPDIR/devshell-dir
   mkdir -p "$dsd/bin"
-  printf '#!/bin/sh\n' >"$dsd/entrypoint"
+  cp "$stubs/noop.sh" "$dsd/entrypoint"
   ln -s ../entrypoint "$dsd/bin/ndce-test-no-such-command"
   set_stub_env "export DEVSHELL_DIR=$dsd"
 
