@@ -164,12 +164,9 @@ two_projects() {
   run ndce --dir "$proj"
   [ "$status" -eq 0 ]
 
-  custom_zdotdir=$BATS_TEST_TMPDIR/custom-zdotdir
+  custom_zdotdir=$HOME/custom-zdotdir
   mkdir -p "$custom_zdotdir"
-  cat >"$HOME/.zshenv" <<EOF
-export ZDOTDIR="$custom_zdotdir"
-export USER_ZSHENV_RAN=1
-EOF
+  cp "$fixtures/shell/user-zshenv.sh" "$HOME/.zshenv"
 
   cd "$proj"
   run env -u ZDOTDIR -u BASH_ENV PATH="$repo/bin:$PATH" "$ndce_bin" --exec zsh -i -c '
@@ -186,10 +183,7 @@ EOF
   run ndce --dir "$proj"
   [ "$status" -eq 0 ]
 
-  orig_bash_env=$BATS_TEST_TMPDIR/orig-bash-env.sh
-  cat >"$orig_bash_env" <<'EOF'
-export ORIG_BASH_ENV_RAN=yes
-EOF
+  orig_bash_env=$fixtures/shell/orig-bash-env.sh
 
   cd "$proj"
   run env -u ZDOTDIR BASH_ENV="$orig_bash_env" PATH="$repo/bin:$PATH" "$ndce_bin" --exec bash -c '

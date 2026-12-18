@@ -1,0 +1,8 @@
+{
+  "session_id": "s",
+  "cwd": "/tmp",
+  "hook_event_name": "SubagentStart",
+  "tool_input": {
+    "command": ""
+  }
+}

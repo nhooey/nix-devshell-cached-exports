@@ -5,37 +5,15 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   HOOK="$REPO_ROOT/hooks/session-start.sh"
+  HOOK_FIXTURES="$REPO_ROOT/tests/fixtures/hooks"
 
   STUB_DIR="$BATS_TEST_TMPDIR/stub-bin"
   mkdir -p "$STUB_DIR"
 
   STUB_LOG="$BATS_TEST_TMPDIR/stub.log"
-
-  cat >"$STUB_DIR/nix-devshell-cached-exports" <<EOF
-#!/usr/bin/env bash
-if [ "\${1-}" = --help ]; then
-  printf '%s\n' "\${NDCE_STUB_HELP-}"
-  exit 0
-fi
-if [ "\${1-}" = --print-key ]; then
-  echo "\$*" >>"$STUB_LOG.print-key"
-  [ -n "\${NDCE_STUB_NO_PROJECT-}" ] || echo 0123456789abcdef
-  exit 0
-fi
-if [ "\${1-}" = --shell-hook ]; then
-  cat -- "$REPO_ROOT/share/nix-devshell-cached-exports/shell-hook.sh"
-  exit 0
-fi
-if [ -n "\${NDCE_STUB_RELEASE-}" ]; then
-  for _ in \$(seq 100); do
-    [ -e "\$NDCE_STUB_RELEASE" ] && break
-    sleep 0.1
-  done
-fi
-echo called >>"$STUB_LOG"
-echo 'export NDCE_STUB_OK=1'
-EOF
-  chmod +x "$STUB_DIR/nix-devshell-cached-exports"
+  export NDCE_STUB_LOG="$STUB_LOG"
+  export NDCE_STUB_REPO_ROOT="$REPO_ROOT"
+  ln -sfn "$REPO_ROOT/tests/stubs/nix-devshell-cached-exports.sh" "$STUB_DIR/nix-devshell-cached-exports"
 
   ENV_FILE="$BATS_TEST_TMPDIR/claude-env-file.sh"
 
@@ -199,15 +177,15 @@ NEEDS_BUMP="run ndce-dev bump-plugin-version (see scripts/bump-plugin-version fo
   [ "$status" -eq 2 ]
 }
 
-# The hook input for a subagent or tool call in directory $1, as Claude Code
-# sends it (only the fields the hooks read, plus the command for Bash).
-hook_input() {
-  printf '{"session_id":"s","cwd":"%s","hook_event_name":"%s","tool_input":{"command":"%s"}}' "$1" "$2" "${3-}"
+# Writes a PreToolUse hook payload with command $1 from the fixture template.
+pre_tool_use_payload() {
+  jq --arg cmd "$1" '.tool_input.command = $cmd' "$HOOK_FIXTURES/pre-tool-use.json" \
+    >"$BATS_TEST_TMPDIR/pre-tool-use.json"
 }
 
 @test "SubagentStart in a Nix project: valid JSON with context about the loaded devshell" {
   HOOK="$REPO_ROOT/hooks/subagent-start.sh"
-  run env PATH="$STUB_DIR:$BARE_PATH" "$HOOK" <<<"$(hook_input /some/worktree SubagentStart)"
+  run env PATH="$STUB_DIR:$BARE_PATH" "$HOOK" <"$HOOK_FIXTURES/subagent-start-worktree.json"
   [ "$status" -eq 0 ]
   [ "$(jq -r .hookSpecificOutput.hookEventName <<<"$output")" = SubagentStart ]
   [[ $(jq -r .hookSpecificOutput.additionalContext <<<"$output") == *"nix develop --command"* ]]
@@ -217,16 +195,17 @@ hook_input() {
 
 @test "SubagentStart outside a Nix project, or without the command: no output" {
   HOOK="$REPO_ROOT/hooks/subagent-start.sh"
-  NDCE_STUB_NO_PROJECT=1 run env PATH="$STUB_DIR:$BARE_PATH" "$HOOK" <<<"$(hook_input /tmp SubagentStart)"
+  NDCE_STUB_NO_PROJECT=1 run env PATH="$STUB_DIR:$BARE_PATH" "$HOOK" <"$HOOK_FIXTURES/subagent-start-tmp.json"
   [ "$status" -eq 0 ] && [ -z "$output" ]
-  run env PATH="$BARE_PATH" "$HOOK" <<<"$(hook_input /tmp SubagentStart)"
+  run env PATH="$BARE_PATH" "$HOOK" <"$HOOK_FIXTURES/subagent-start-tmp.json"
   [ "$status" -eq 0 ] && [ -z "$output" ]
 }
 
 @test "PreToolUse: nix develop --command on this devshell gets a reminder, not a denial" {
   HOOK="$REPO_ROOT/hooks/pre-tool-use.sh"
   for cmd in 'nix develop -c bats tests' 'nix develop . --command make' 'cd x && nix-shell --run make'; do
-    run env PATH="$STUB_DIR:$BARE_PATH" "$HOOK" <<<"$(hook_input /p PreToolUse "$cmd")"
+    pre_tool_use_payload "$cmd"
+    run env PATH="$STUB_DIR:$BARE_PATH" "$HOOK" <"$BATS_TEST_TMPDIR/pre-tool-use.json"
     [ "$status" -eq 0 ]
     [ "$(jq -r .hookSpecificOutput.hookEventName <<<"$output")" = PreToolUse ]
     [ "$(jq -r '.hookSpecificOutput.permissionDecision // "none"' <<<"$output")" = none ]
@@ -237,10 +216,12 @@ hook_input() {
 @test "PreToolUse: other commands, other flakes, or no project: no output" {
   HOOK="$REPO_ROOT/hooks/pre-tool-use.sh"
   for cmd in 'make test' 'nix develop' 'nix develop github:o/r -c x' 'nix develop .#other -c x'; do
-    run env PATH="$STUB_DIR:$BARE_PATH" "$HOOK" <<<"$(hook_input /p PreToolUse "$cmd")"
+    pre_tool_use_payload "$cmd"
+    run env PATH="$STUB_DIR:$BARE_PATH" "$HOOK" <"$BATS_TEST_TMPDIR/pre-tool-use.json"
     [ "$status" -eq 0 ] && [ -z "$output" ]
   done
-  NDCE_STUB_NO_PROJECT=1 run env PATH="$STUB_DIR:$BARE_PATH" "$HOOK" <<<"$(hook_input /p PreToolUse 'nix develop -c x')"
+  pre_tool_use_payload 'nix develop -c x'
+  NDCE_STUB_NO_PROJECT=1 run env PATH="$STUB_DIR:$BARE_PATH" "$HOOK" <"$BATS_TEST_TMPDIR/pre-tool-use.json"
   [ "$status" -eq 0 ] && [ -z "$output" ]
 }
 
@@ -254,7 +235,7 @@ hook_input() {
 
 @test "Antigravity SessionStart in a Nix project: valid injectSteps JSON and background warm-up" {
   HOOK="$REPO_ROOT/plugins/antigravity/session-start.sh"
-  run env PATH="$STUB_DIR:$PATH" "$HOOK" <<<"$(printf '{"conversationId":"c","cwd":"/some/project","hookEventName":"SessionStart"}')"
+  run env PATH="$STUB_DIR:$PATH" "$HOOK" <"$HOOK_FIXTURES/antigravity-session-start-project.json"
   [ "$status" -eq 0 ]
   [ "$(jq -r '.injectSteps | length' <<<"$output")" -eq 1 ]
   [[ $(jq -r '.injectSteps[0].systemMessage.systemMessage' <<<"$output") == *"nix-devshell-cached-exports --exec"* ]]
@@ -264,9 +245,9 @@ hook_input() {
 
 @test "Antigravity SessionStart outside a Nix project or without command: quiet exit 0" {
   HOOK="$REPO_ROOT/plugins/antigravity/session-start.sh"
-  NDCE_STUB_NO_PROJECT=1 run env PATH="$STUB_DIR:$PATH" "$HOOK" <<<"$(printf '{"conversationId":"c","cwd":"/tmp","hookEventName":"SessionStart"}')"
+  NDCE_STUB_NO_PROJECT=1 run env PATH="$STUB_DIR:$PATH" "$HOOK" <"$HOOK_FIXTURES/antigravity-session-start-tmp.json"
   [ "$status" -eq 0 ] && [ -z "$output" ]
-  run env PATH="$BARE_PATH" "$HOOK" <<<"$(printf '{"conversationId":"c","cwd":"/tmp","hookEventName":"SessionStart"}')"
+  run env PATH="$BARE_PATH" "$HOOK" <"$HOOK_FIXTURES/antigravity-session-start-tmp.json"
   [ "$status" -eq 0 ] && [ -z "$output" ]
 }
 

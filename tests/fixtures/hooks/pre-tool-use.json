@@ -1,0 +1,8 @@
+{
+  "session_id": "s",
+  "cwd": "/p",
+  "hook_event_name": "PreToolUse",
+  "tool_input": {
+    "command": ""
+  }
+}
