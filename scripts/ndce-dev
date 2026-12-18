@@ -18,10 +18,21 @@ readonly LINT_FILES=(
   plugins/antigravity/*.sh
   scripts/*
   share/nix-devshell-cached-exports/*.sh
+  tests/helpers/*.bash
   tests/stubs/*
 )
 # The sandbox-safe suites (`nix` is stubbed) and the one against real nix.
-readonly UNIT_SUITES=(tests/unit/unit.bats tests/unit/hooks.bats tests/unit/ndce-dev.bats tests/unit/sweeping-git-add.bats)
+readonly UNIT_SUITES=(
+  tests/unit/capture.bats
+  tests/unit/config.bats
+  tests/unit/hooks.bats
+  tests/unit/key.bats
+  tests/unit/ndce-dev.bats
+  tests/unit/prune.bats
+  tests/unit/seeding.bats
+  tests/unit/shell.bats
+  tests/unit/sweeping-git-add.bats
+)
 readonly E2E_SUITES=(tests/integration/e2e.bats)
 
 usage() {

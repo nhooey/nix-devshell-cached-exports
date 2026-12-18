@@ -42,9 +42,6 @@
                   export WORKTREE_MANAGER_EXPORTED="$WORKTREE_MANAGER_EXPORTED:TZ"
                 fi
               fi
-              if [ -e "$PWD/OLD_BUILDS_SET" ]; then
-                export WORKTREE_BUILDS_SET="CARGO_TARGET_DIR"
-              fi
               if [ -e "$PWD/ODD_ROOT" ]; then
                 export FIXTURE_ODD="''${PWD}-odd"
               fi

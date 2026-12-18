@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Test stub for `nix-store`, standing in for real nix in the bats sandbox
-# (tests/unit.bats). Supports the 2 calls nix-devshell-cached-exports makes:
+# (tests/unit/*.bats). Supports the 2 calls nix-devshell-cached-exports makes:
 #
 #   nix-store --query --requisites <path>
 #   nix-store --add-root <link> --realise <path>

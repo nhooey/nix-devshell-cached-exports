@@ -325,7 +325,6 @@ On a miss, the first such entry that passes these checks is copied, with its roo
   - the `WORKTREE_MANAGER_EXPORTED` it prints names other variables than the sibling's, whatever their order, since the entry's record of the variables to unload and the languages detected are the sibling's;
   - it prints any line but one `export NAME='VALUE'` (each quote in the value written `'\''`) for each of the first three names and the listed ones that aren't the caller's.
     After the copy's unset, that is all it prints, unless Gradle is detected and `GRADLE_OPTS` lacks Gradle's caching flag, when the new root is captured in full, as a capture sets it.
-- **The entry holds no `WORKTREE_BUILDS_SET`,** the list of per-worktree build variables of the retired `worktrees` program, which nothing here sets.
 - **The entry is live,** its devshell still in the store, and names its own root.
   The seeded root gets its own GC root for that devshell.
 
