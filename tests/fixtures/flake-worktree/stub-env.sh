@@ -8,9 +8,8 @@
 # NO_EXPORTED_LIST file as well, it has all of them but their list,
 # WORKTREE_MANAGER_EXPORTED, with a LIST_NAMES_PATH file, that list also
 # names PATH, and with a LIST_NAMES_TZ file, it sets TZ and the list names
-# it. With an OLD_BUILDS_SET file it has the WORKTREE_BUILDS_SET of the
-# retired `worktrees` program. With an ODD_ROOT file in the root it also
-# holds the root inside a longer name, which a seed can't rewrite.
+# it. With an ODD_ROOT file in the root it also holds the root inside a
+# longer name, which a seed can't rewrite.
 export NDCE_WORKTREE_HOOK='echo hook >>"$PWD/marker"'
 echo hook >>"$PWD/marker"
 echo startup >>"$PWD/startup"
@@ -34,9 +33,6 @@ if [ -e "$PWD/BUILD_VARIABLES" ]; then
     export TZ=NDCE0
     export WORKTREE_MANAGER_EXPORTED="$WORKTREE_MANAGER_EXPORTED:TZ"
   fi
-fi
-if [ -e "$PWD/OLD_BUILDS_SET" ]; then
-  export WORKTREE_BUILDS_SET="CARGO_TARGET_DIR"
 fi
 if [ -e "$PWD/ODD_ROOT" ]; then
   export FIXTURE_ODD="${PWD}-odd"

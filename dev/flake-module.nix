@@ -99,6 +99,7 @@
             "plugins/antigravity/*.sh"
             "scripts/*"
             "share/nix-devshell-cached-exports/*.sh"
+            "tests/helpers/*.bash"
             "tests/stubs/*"
           ];
           global.excludes = [

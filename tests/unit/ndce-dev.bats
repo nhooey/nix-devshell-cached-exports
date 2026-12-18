@@ -44,7 +44,7 @@ setup() {
 @test "--dry-run prints each command's invocation, from the repository root" {
   cd "$BATS_TEST_TMPDIR"
   run "$DEV" --dry-run test --filter foo
-  [ "$output" = "bats tests/unit/unit.bats tests/unit/hooks.bats tests/unit/ndce-dev.bats tests/unit/sweeping-git-add.bats --filter foo" ]
+  [ "$output" = "bats tests/unit/capture.bats tests/unit/config.bats tests/unit/hooks.bats tests/unit/key.bats tests/unit/ndce-dev.bats tests/unit/prune.bats tests/unit/seeding.bats tests/unit/shell.bats tests/unit/sweeping-git-add.bats --filter foo" ]
   run "$DEV" -n e2e
   [ "$output" = "bats tests/integration/e2e.bats" ]
   run "$DEV" -n fmt
@@ -84,5 +84,5 @@ setup() {
 
 @test "--dry-run quotes arguments so the printed line can be run again" {
   run "$DEV" -n test --filter 'a b'
-  [ "$output" = 'bats tests/unit/unit.bats tests/unit/hooks.bats tests/unit/ndce-dev.bats tests/unit/sweeping-git-add.bats --filter a\ b' ]
+  [ "$output" = 'bats tests/unit/capture.bats tests/unit/config.bats tests/unit/hooks.bats tests/unit/key.bats tests/unit/ndce-dev.bats tests/unit/prune.bats tests/unit/seeding.bats tests/unit/shell.bats tests/unit/sweeping-git-add.bats --filter a\ b' ]
 }

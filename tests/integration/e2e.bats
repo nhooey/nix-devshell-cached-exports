@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # End-to-end suite for nix-devshell-cached-exports, against REAL nix (no
-# stubs). Covers the same key scenarios as tests/unit.bats, run for real to
+# stubs). Covers the same key scenarios as tests/unit/*.bats, run for real to
 # catch anything the stubbed sandbox suite can't (real nix stderr, real
 # flake.lock handling, real shellHooks). Skips cleanly if `nix` isn't
 # installed. Each capture is ~5s, so this file keeps the capture count low:

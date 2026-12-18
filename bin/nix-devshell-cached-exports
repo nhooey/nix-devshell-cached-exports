@@ -1494,10 +1494,6 @@ readonly WORKTREE_HOOK_VAR=NDCE_WORKTREE_HOOK
 readonly BUILDS_PROGRAM=git-worktree-manager
 readonly -a BUILDS_ALWAYS=(WORKTREE_MANAGER_BUILD_ROOT WORKTREE_MANAGER_BUILD_DIR WORKTREE_MANAGER_EXPORTED)
 readonly BUILDS_LIST_VAR=WORKTREE_MANAGER_EXPORTED BUILDS_LIST_SEP=:
-# The retired `worktrees` program names its per-worktree build variables in
-# WORKTREE_BUILDS_SET. Nothing here sets those, so an entry holding it is
-# never copied.
-readonly BUILDS_OLD_LIST_VAR=WORKTREE_BUILDS_SET
 
 # prefix_only TEXT OLD : whether every occurrence of OLD in TEXT is a whole
 # path or a path's leading directories: after a quote, `:`, `=`, a space or
@@ -1517,8 +1513,8 @@ prefix_only() {
 
 # find_seed : sets `seed_root`, `seed_folder` and `seed_text` from the first
 # other worktree of this clone whose entry for the current key is live,
-# names its root, declares its worktree hooks, holds its root only as a
-# path prefix and holds no BUILDS_OLD_LIST_VAR; returns 1 if none does.
+# names its root, declares its worktree hooks, and holds its root only as a
+# path prefix; returns 1 if none does.
 find_seed() {
   local rel=${root#"$git_top"} line path folder text header
   local -a lines=()
@@ -1536,7 +1532,6 @@ find_seed() {
     [[ $header == "# $PROG v3 root=$path key=$key" || $header == "# $PROG v3 root=$path key=$key store="* ]] || continue
     live "$header" || continue
     [[ $text == *$'\n'"export $WORKTREE_HOOK_VAR="* ]] || continue
-    [[ $text != *$'\n'"export $BUILDS_OLD_LIST_VAR="* ]] || continue
     prefix_only "$text" "$path" || continue
     seed_root=$path seed_folder=$folder seed_text=$text
     return 0
