@@ -1,23 +1,14 @@
 # Plans
 
-<!-- Written by plans.py overview; edit the nodes, not this file. -->
+Active multi-step plans for `nix-devshell-cached-exports` live under `plans/` as declarative Markdown graphs.
+Run `plans status` for rollups and `plans ready` for unblocked work waves.
 
-## In progress (0)
+## Active plans
 
-None.
+| Plan | Kind | Essence |
+| --- | --- | --- |
+| [Cross-harness plugins](cross-harness-plugins/_0-overview.md) | Architecture / packaging | Generate Claude Code and Antigravity plugins from one shared `agent-plugin-adapters` definition and retire `--exec` shell wrappers once Antigravity exposes native session environment hooks. |
 
-## Ready (0)
+## Boundaries & cross-plan order
 
-None.
-
-## Blocked (0)
-
-None.
-
-## Proposed (1)
-
-- [Generate plugins from adapters and use native session environment hooks](open/native-cross-harness-plugins.md) `native-cross-harness-plugins`
-
-## Closed
-
-0 in [closed/](closed/): 0 implemented, 0 rejected, 0 abandoned, 0 superseded.
+- **Cross-harness plugins:** Scoped to harness plugin packaging and session-environment export delivery; cached devshell export generation itself stays unchanged.
